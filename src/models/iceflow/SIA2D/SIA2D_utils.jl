@@ -350,11 +350,12 @@ It is used by [`surface_V`](@ref) and [`velocity_split`](@ref).
 [`surface_V_inplace!`](@ref) has its own copy of the formulas, since Enzyme fails in reverse
 mode on this function: a change here must be made there too.
 
-`D_slide` and `D_deform` are staggered buffers. `basis = :flux` gives the depth average of the
-deformation `(n+2)` instead of its surface value `(n+1)`. A `U` law gives the total, in
-`D_deform`. The sliding term needs `p > q`, otherwise the cells without ice have a velocity.
-It writes the geometry in the ice flow cache, and it does not clip `H` to zero, as the old
-`surface_V` did not.
+`D_slide` and `D_deform` are staggered buffers. `basis = :flux` gives the depth average
+velocity of the deformation (the flux divided by `H̄`, with `(n+2)`) instead of its surface
+value (with `(n+1)`). Both are velocities, so `H̄` has the exponent `n+1` in both. A `U` law
+gives the total, in `D_deform`. The sliding term needs `p > q`, otherwise the cells without
+ice have a velocity. It writes the geometry in the ice flow cache, and it does not clip `H`
+to zero, as the old `surface_V` did not.
 """
 function surface_V_diffusivity!(
         D_slide, D_deform, H, simulation, t, θ; basis::Symbol = :surface)
@@ -386,7 +387,8 @@ function surface_V_diffusivity!(
         return nothing
     end
     gravity_term = ρ * g
-    # Plug flow: sliding velocity = sliding flux of SIA2D! / H̄ = C τ^p / N^q
+    # Sliding velocity: the sliding flux of SIA2D! divided by H̄, so u_b = C τ^p / N^q
+    # (same at all depths). It does not depend on `basis`.
     if any(C.value .> 0)
         @. D_slide = C.value * gravity_term^(p.value - q.value) *
                      H̄^(p.value - q.value) * ∇S ^ (p.value - 1)
@@ -398,7 +400,8 @@ function surface_V_diffusivity!(
         @. D_deform = 2.0 * gravity_term^n.value * Y.value * H̄^(n_H + 1) *
                       ∇S^(n_∇S - 1) / (n.value + 2)
     else
-        # (n+1) is the surface deformation velocity, (n+2) its depth average
+        # (n+1) is the surface deformation velocity, (n+2) its depth average (flux / H̄).
+        # Both are velocities, so the exponent of H̄ is n+1 in both cases.
         shape = basis === :surface ? 1 : 2
         @. D_deform = (2.0 * A.value * gravity_term^n.value / (n.value + shape)) *
                       H̄^(n.value + 1) * ∇S ^ (n.value - 1)
@@ -439,6 +442,7 @@ function surface_V_inplace!(
     S = B .+ H
 
     # All grid variables computed in a staggered grid
+    # Compute surface gradients on edges
     diff_x!(dSdx, S, Δx)
     diff_y!(dSdy, S, Δy)
     avg_y!(∇Sx, dSdx)
@@ -455,16 +459,21 @@ function surface_V_inplace!(
     # Typed buffer for D: a `D = if ... end` Union breaks Enzyme
     D = zero(H̄)
     if iceflow_model.U_is_provided
+        # With a U law we can only compute the surface velocity with an approximation as it
+        # would require to integrate the diffusivity wrt H
+        # Shape factor relating average velocity and surface velocity
         f = simulation.parameters.simulation.f_surface_velocity_factor
         @. D = U.value / f
     elseif iceflow_model.Y_is_provided
+        # With a Y law we can only compute the surface velocity with an approximation as it
+        # would require to integrate the diffusivity wrt H
         n_H = iceflow_model.n_H_is_provided ? iceflow_cache.n_H : n.value
         n_∇S = iceflow_model.n_∇S_is_provided ? iceflow_cache.n_∇S : n.value
         gravity_term = ρ * g
         rheology_term = @. 2.0 * gravity_term^n.value * Y.value * H̄^(n_H + 1) *
                            ∇S^(n_∇S - 1) / (n.value + 2)
-        # Plug flow: the surface sliding velocity is the depth average, i.e. the flux term
-        # of SIA2D! divided by H̄, which recovers u_b = C τ^p / N^q
+        # Sliding velocity: the sliding flux of SIA2D! divided by H̄, so u_b = C τ^p / N^q
+        # (same at all depths). Both terms of D are velocity diffusivities, not fluxes.
         sliding_term = zero(H̄)
         if any(C.value .> 0)
             @. sliding_term = C.value * gravity_term^(p.value - q.value) *
@@ -475,8 +484,8 @@ function surface_V_inplace!(
         gravity_term = ρ * g
         rheology_term = @. (2.0 * A.value * gravity_term^n.value / (n.value+1)) *
                            H̄^(n.value + 1) * ∇S ^ (n.value - 1)
-        # Plug flow: the surface sliding velocity is the depth average, i.e. the flux term
-        # of SIA2D! divided by H̄, which recovers u_b = C τ^p / N^q
+        # Sliding velocity: the sliding flux of SIA2D! divided by H̄, so u_b = C τ^p / N^q
+        # (same at all depths)
         sliding_term = zero(H̄)
         if any(C.value .> 0)
             @. sliding_term = C.value * gravity_term^(p.value - q.value) *
@@ -561,9 +570,9 @@ of the diffusivity separately. Use it to see if an inverted `C` really changes t
   - `t::Real`: Current simulation time.
   - `θ`: Parameters of the laws. Can be `nothing` when no learnable laws are used.
   - `basis::Symbol`: `:surface` (default) compares the two velocities at the ice surface,
-    as seen by velocity observations. `:flux` compares their depth averages, that is their
-    part of the flux. The sliding velocity does not depend on depth, so only the
-    deformation term changes, with `(n+1)` or `(n+2)`.
+    as seen by velocity observations. `:flux` compares their depth average velocities (the
+    flux divided by `H̄`), that is their part of the flux. The sliding velocity does not
+    depend on depth, so only the deformation term changes, with `(n+1)` or `(n+2)`.
 
 # Returns
 
@@ -646,6 +655,7 @@ function sliding_fraction(
     p == n || throw(ArgumentError("sliding_fraction: the closed form needs p == n so ∇S \
         cancels (got p = $(p), n = $(n)). Use the simulation-based method instead."))
     shape = basis === :surface ? 1 : 2
+    # Both terms are velocities (the flux divided by H), so the ratio is the same as for fluxes
     slide = @. C * ρg^(p - q) * H^(p - q)
     deform = @. 2 * A * ρg^n * H^(n + 1) / (n + shape)
     return @. ifelse(H > 0, slide / (slide + deform), NaN)
@@ -767,9 +777,11 @@ function averageV(
     avg_Vx = sum((Vx_pred .* dt)/T)
     avg_Vy = sum((Vy_pred .* dt)/T)
     # The derivative of the square root is infinite where the velocity is zero (the cells
-    # without ice), and 0 × Inf is NaN in the automatic gradient
+    # without ice), and 0 × Inf is NaN in the automatic gradient. ϵ (in (m/yr)²) keeps the
+    # derivative finite in the other cells and shifts the value by less than 1e-10 relative
+    ϵ = simulation.parameters.physical.ϵ
     sq = avg_Vx .^ 2 .+ avg_Vy .^ 2
-    avg_V = ifelse.(sq .> 0, sqrt.(max.(sq, floatmin(F))), zero(F))
+    avg_V = ifelse.(sq .> 0, sqrt.(sq .+ ϵ), zero(F))
 
     return avg_Vx, avg_Vy, avg_V
 end

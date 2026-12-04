@@ -47,11 +47,15 @@ end
 
 Value of `C` at which sliding and deformation contribute equally to the SIA diffusivity.
 
+This is a scaling helper, not a physical law. Use it to set the scale of `C` in a `C`
+inversion.
+
 In `SIA2D!` the diffusivity is `C(ρg)^(p-q) H^(p-q+1) ∇S^(p-1)` (sliding) plus
 `2A(ρg)ⁿHⁿ⁺²∇Sⁿ⁻¹/(n+2)` (deformation), so this value depends on the sliding law. Use it to
 choose the bound of `C` and the scale of its regularization in a `C` inversion: `C` changes by
-orders of magnitude between sliding laws, so a λ chosen for one law does not work for
-another. With `p == n` the `∇S` terms cancel, and the value only depends on the thickness `H`.
+orders of magnitude between sliding laws, so a regularization weight λ chosen for one law
+does not work for another. With `p == n` the `∇S` terms cancel, and the value only depends on
+the thickness `H`.
 
 Defaults are Weertman sliding (`q = 0`) in Glen's flow law with `n = 3`. The glaciers of
 `initialize_glaciers` use `q = 2` by default, so give `p` and `q` of the law you use. `ρg`

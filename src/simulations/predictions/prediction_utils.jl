@@ -362,6 +362,7 @@ function thickness_velocity_data(
         prediction.cache = init_cache(prediction.model, prediction, i, nothing)
         ts = prediction.results[i].t
         Hs = prediction.results[i].H
+        # The length is checked first because `≈` throws a DimensionMismatch on different lengths
         (length(ts) == length(tstops) && ts ≈ tstops) || throw(ArgumentError(
             "Timestops of simulated PDE solution and the provided tstops do not match. \
             The same tstops are used for all the glaciers, so the glaciers cannot have their own time window (`glacier_tspans`)."))

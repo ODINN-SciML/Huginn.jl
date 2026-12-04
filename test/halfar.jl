@@ -59,8 +59,14 @@ function unit_halfar_velocity(; rtol = 1e-6)
         (; n, A, ρ, g, R₀) = halfar_param
         halfar, t₀ = Halfar(halfar_param)
         velocity = Huginn.Halfar_velocity(halfar_param)
-        for (x, y, t) in
-            Iterators.product(R₀ .* [0.01, -0.3], R₀ .* [0.1, 0.4], t₀ .* [1.1, 10])
+        # The dome centre has no slope, and no division by r is needed there. It is tested
+        # apart because ForwardDiff of the square root of x² + y² gives NaN at r = 0
+        @test velocity(0.0, 0.0, t₀ * 3.0) == [0.0, 0.0]
+        # Includes a point just inside the margin (r ≈ 0.999 of the margin radius)
+        margin(t) = R₀ * (t / t₀)^((1 + (2n + 1) * λ) / (5n + 3))
+        grid = Iterators.product(R₀ .* [0.01, -0.3], R₀ .* [0.1, 0.4], t₀ .* [1.1, 10])
+        points = vcat(vec(collect(grid)), [(0.999 * margin(t₀ * 3.0), 0.0, t₀ * 3.0)])
+        for (x, y, t) in points
             ∇H = [ForwardDiff.derivative(_x -> halfar(_x, y, t), x),
                 ForwardDiff.derivative(_y -> halfar(x, _y, t), y)]
             v_sia = -2A * (ρ * g)^n / (n + 1) * halfar(x, y, t)^(n + 1) *
