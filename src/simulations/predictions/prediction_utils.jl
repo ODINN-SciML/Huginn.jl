@@ -404,7 +404,7 @@ function thickness_velocity_data(
             avg_Vx_pred, avg_Vy_pred,
             avg_V_pred = Huginn.averageV(
                 nothing, prediction, tspan_velocity, step_velocity, ts, Hs)
-            if norm(avg_V_pred) == 0
+            if norm(avg_Vx_pred) == 0 && norm(avg_Vy_pred) == 0
                 @warn "Velocity is null which is probably a bug."
             end
             SurfaceVelocityData(

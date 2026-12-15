@@ -777,11 +777,12 @@ function averageV(
     avg_Vx = sum((Vx_pred .* dt)/T)
     avg_Vy = sum((Vy_pred .* dt)/T)
     # The derivative of the square root is infinite where the velocity is zero (the cells
-    # without ice), and 0 × Inf is NaN in the automatic gradient. ϵ (in (m/yr)²) keeps the
-    # derivative finite in the other cells and shifts the value by less than 1e-10 relative
+    # without ice), and 0 × Inf is NaN in the automatic gradient. Like ∇S in SIA2D!, ϵ
+    # (in (m/yr)²) keeps the derivative finite everywhere; the cells without ice get a
+    # speed of √ϵ ≈ 1e-5 m/yr instead of 0.
     ϵ = simulation.parameters.physical.ϵ
     sq = avg_Vx .^ 2 .+ avg_Vy .^ 2
-    avg_V = ifelse.(sq .> 0, sqrt.(sq .+ ϵ), zero(F))
+    avg_V = sqrt.(sq .+ ϵ)
 
     return avg_Vx, avg_Vy, avg_V
 end
