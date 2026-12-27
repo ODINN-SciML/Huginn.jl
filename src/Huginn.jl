@@ -6,8 +6,10 @@ module Huginn
 # ##############################################
 
 using JLD2
+using SciMLBase
 using OrdinaryDiffEqCore
-using OrdinaryDiffEq
+using OrdinaryDiffEqLowStorageRK
+using OrdinaryDiffEqStabilizedRK
 using Base: @kwdef
 using Tullio
 using Infiltrator

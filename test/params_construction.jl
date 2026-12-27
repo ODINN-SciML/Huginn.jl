@@ -1,4 +1,18 @@
 
+function test_solver_params_match(
+        solver_params::SolverParameters, solver_params_ref::SolverParameters)
+    # OrdinaryDiffEqCore v4 / FastBroadcast v2 changed the default `thread` type parameter
+    # of explicit RK solvers from `Static.False` to `FastBroadcast.Serial`, so a reference
+    # JLD2 saved under v3 differs only in that internal solver type parameter.
+    @test typeof(solver_params.solver).name.wrapper ===
+          typeof(solver_params_ref.solver).name.wrapper
+    for field in fieldnames(SolverParameters)
+        field === :solver && continue
+        @test getfield(solver_params, field) == getfield(solver_params_ref, field)
+    end
+    @test solver_params == deepcopy(solver_params)
+end
+
 function params_constructor_specified(save_refs::Bool = false)
     solver_params = SolverParameters(
         solver = Ralston(),
@@ -30,7 +44,8 @@ function params_constructor_specified(save_refs::Bool = false)
 
     solver_params_ref = load(joinpath(Huginn.root_dir, "test/data/params/solver_params_specified.jld2"))["solver_params"]
 
-    @test solver_params == solver_params_ref
+    @test solver_params.solver == Ralston()
+    test_solver_params_match(solver_params, solver_params_ref)
 end
 
 function params_constructor_default(save_refs::Bool = false)
@@ -50,7 +65,8 @@ function params_constructor_default(save_refs::Bool = false)
 
     solver_params_ref = load(joinpath(Huginn.root_dir, "test/data/params/solver_params_default.jld2"))["solver_params"]
 
-    @test solver_params == solver_params_ref
+    @test solver_params.solver == Huginn.RDPK3Sp35()
+    test_solver_params_match(solver_params, solver_params_ref)
 end
 
 function effective_abstol_test()

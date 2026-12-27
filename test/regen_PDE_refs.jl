@@ -19,7 +19,6 @@ using Test
 using Dates
 using JLD2
 using JET
-using OrdinaryDiffEq
 using ForwardDiff
 using MLStyle
 using Huginn
